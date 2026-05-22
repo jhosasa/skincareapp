@@ -12,7 +12,7 @@ app.use(express.json({ limit: '50mb' }));
 // 1. Configuración de Gemini Dual-Model
 // ==========================================
 // Asegúrate de usar tu API Key real
-const genAI = new GoogleGenerativeAI("API");
+const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
 // Instancia 1: Para visión (calorías de comida y análisis de piel)
 const flashModel = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
