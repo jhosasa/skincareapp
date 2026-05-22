@@ -1,0 +1,35 @@
+# ========================
+# Dependencias de Node.js (Aplica para Backend y App)
+# ========================
+node_modules/
+npm-debug.log
+yarn-error.log
+yarn-debug.log
+
+# ========================
+# React Native / Expo (SkinNutritionApp)
+# ========================
+.expo/
+dist/
+web-build/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+
+# ========================
+# Variables de Entorno (¡Nunca subir secretos!)
+# ========================
+.env
+.env.local
+.env.development
+.env.test
+.env.production
+
+# ========================
+# Archivos del Sistema Operativo
+# ========================
+.DS_Store
+Thumbs.db
