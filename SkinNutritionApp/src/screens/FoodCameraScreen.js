@@ -1,12 +1,22 @@
-import { CameraView, useCameraPermissions } from 'expo-camera';
-import { useState, useRef } from 'react';
-import { Button, StyleSheet, Text, TouchableOpacity, View, Image, Alert } from 'react-native';
-import { useIsFocused } from '@react-navigation/native';
-import { insertScan } from '../database/db'; // Importamos la base de datos
+import { CameraView, useCameraPermissions } from "expo-camera";
+import { useState, useRef } from "react";
+import {
+  Button,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  Image,
+  Alert,
+  ActivityIndicator,
+} from "react-native";
+import { useIsFocused } from "@react-navigation/native";
+import { insertScan } from "../database/db";
 
 export default function FoodCameraScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const [photo, setPhoto] = useState(null);
+  const [loading, setLoading] = useState(false); // Estado para controlar la espera de la IA
   const cameraRef = useRef(null);
   const isFocused = useIsFocused();
 
@@ -14,7 +24,9 @@ export default function FoodCameraScreen() {
   if (!permission.granted) {
     return (
       <View style={styles.container}>
-        <Text style={styles.message}>Necesitamos tu permiso para usar la cámara.</Text>
+        <Text style={styles.message}>
+          Necesitamos tu permiso para usar la cámara.
+        </Text>
         <Button onPress={requestPermission} title="Otorgar Permiso" />
       </View>
     );
@@ -23,68 +35,129 @@ export default function FoodCameraScreen() {
   const takePicture = async () => {
     if (cameraRef.current) {
       try {
-        const options = { quality: 0.1, base64: true }; 
+        const options = { quality: 0.1, base64: true };
         const data = await cameraRef.current.takePictureAsync(options);
         setPhoto(data);
-      } catch (error) { console.error(error); }
+      } catch (error) {
+        console.error(error);
+      }
     }
   };
 
-  // NUEVO: Función con validación (escudo protector)
-  // NUEVO: Función que envía la foto al servidor y guarda la respuesta
   const analyzeFood = async () => {
+    // 1. Verificamos si la foto realmente se procesó bien en la memoria
     if (!photo || !photo.base64) {
-      console.error("No hay foto para analizar");
-      return; 
+      Alert.alert(
+        "Error interno",
+        "La cámara no generó el código Base64 de la foto.",
+      );
+      return;
     }
+
+    setLoading(true);
 
     try {
-      // 1. Llamamos a nuestro servidor Node.js
-      const response = await fetch('http://10.0.2.2:3000/api/analyze/food', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ imageBase64: photo.base64 })
-      });
+      const fileExtension = photo.uri.split(".").pop();
+      const detectedMimeType =
+        fileExtension === "png" ? "image/png" : "image/jpeg";
 
-      const data = await response.json();
+      // 2. Intentamos hacer la petición
+      const response = await fetch(
+        "http://10.215.215.16:3000/api/analyze/meal",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            imageBase64: photo.base64,
+            mimeType: detectedMimeType,
+          }),
+        },
+      );
 
-      // 2. Si el servidor responde bien, guardamos el resultado de la IA en SQLite
-      if (data.success) {
-        await insertScan('food', photo.uri, data.result);
-        Alert.alert('¡Análisis completado!', 'Ve a la pestaña Historial para ver los resultados.');
-      } else {
-        Alert.alert('Error', 'El servidor no pudo analizar la imagen.');
+      // 3. Verificamos si el servidor dio un error (ej. 500) antes de intentar leer JSON
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(
+          `El servidor falló con código ${response.status}: ${errorText}`,
+        );
       }
 
-      setPhoto(null); 
+      // 4. Si todo va bien, leemos la respuesta
+      const data = await response.json();
+
+      if (data.success) {
+        await insertScan("food", photo.uri, data.result);
+        Alert.alert(
+          "¡Análisis Completado! 🍎",
+          `Calorías estimadas: ${data.result} kcal\n\nGuardado en tu historial.`,
+        );
+      } else {
+        Alert.alert(
+          "La IA falló",
+          data.result || "No se pudieron calcular las calorías.",
+        );
+      }
     } catch (error) {
-      console.error("Error al conectar con el servidor:", error);
-      Alert.alert('Error de conexión', '¿El servidor de Node.js está encendido?');
+      // 5. SI ALGO FALLA, ESTO NOS DIRÁ QUÉ FUE EXACTAMENTE
+      console.error("Fallo capturado:", error);
+      Alert.alert("Fallo en el proceso", error.message);
+    } finally {
+      setLoading(false);
+      setPhoto(null); // Limpiamos la foto al terminar
     }
   };
 
+  // Vista de vista previa de la foto tomada
   if (photo) {
     return (
       <View style={styles.container}>
         <Image source={{ uri: photo.uri }} style={styles.camera} />
+
         <View style={styles.previewButtons}>
-          <Button title="Cancelar" onPress={() => setPhoto(null)} color="#666" />
-          <Button title="Analizar Comida 🍎" onPress={analyzeFood} color="#2ecc71" />
+          {loading ? (
+            // Mientras la IA piensa, mostramos un spinner y ocultamos los botones
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color="#006400" />
+              <Text style={styles.loadingText}>
+                Gemini Flash está calculando las calorías...
+              </Text>
+            </View>
+          ) : (
+            <>
+              <Button
+                title="Cancelar"
+                onPress={() => setPhoto(null)}
+                color="#666"
+              />
+              <Button
+                title="Analizar Comida 🍎"
+                onPress={analyzeFood}
+                color="#006400"
+              />
+            </>
+          )}
         </View>
       </View>
     );
   }
 
+  // Vista de la cámara activa
   return (
     <View style={styles.container}>
       {isFocused ? (
-        <CameraView style={StyleSheet.absoluteFillObject} facing="back" ref={cameraRef} />
+        <CameraView
+          style={StyleSheet.absoluteFillObject}
+          facing="back"
+          ref={cameraRef}
+        />
       ) : (
-        <View style={styles.cameraNotActive}><Text>Cámara no activa</Text></View>
+        <View style={styles.cameraNotActive}>
+          <Text style={{ color: "#fff" }}>Cámara en pausa</Text>
+        </View>
       )}
       <View style={styles.buttonContainer}>
         <TouchableOpacity style={styles.button} onPress={takePicture}>
-          <Text style={styles.text}>📸 Capturar</Text>
+          <Text style={styles.text}>📸 Escanear Plato</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -92,12 +165,43 @@ export default function FoodCameraScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  message: { textAlign: 'center', paddingBottom: 10, paddingHorizontal: 20 },
-  buttonContainer: { position: 'absolute', bottom: 40, width: '100%', flexDirection: 'row', justifyContent: 'center' },
-  button: { backgroundColor: 'rgba(0,0,0,0.6)', paddingVertical: 15, paddingHorizontal: 30, borderRadius: 25 },
-  text: { fontSize: 20, fontWeight: 'bold', color: 'white' },
-  previewButtons: { flexDirection: 'row', justifyContent: 'space-around', padding: 20, backgroundColor: '#fff' },
+  container: { flex: 1, backgroundColor: "#000" },
+  message: { textAlign: "center", paddingBottom: 10, paddingHorizontal: 20 },
+  buttonContainer: {
+    position: "absolute",
+    bottom: 90,
+    width: "100%",
+    flexDirection: "row",
+    justifyContent: "center",
+  }, // Subido un poco por la TabBar
+  button: {
+    backgroundColor: "#006400",
+    paddingVertical: 15,
+    paddingHorizontal: 35,
+    borderRadius: 25,
+    elevation: 3,
+  },
+  text: { fontSize: 18, fontWeight: "bold", color: "white" },
+  previewButtons: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+    alignItems: "center",
+    paddingVertical: 25,
+    paddingHorizontal: 20,
+    backgroundColor: "#fff",
+    minHeight: 100,
+  },
   camera: { flex: 1 },
-  cameraNotActive: { flex: 1, backgroundColor: 'black', justifyContent: 'center', alignItems: 'center' }
+  cameraNotActive: {
+    flex: 1,
+    backgroundColor: "black",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  loadingContainer: {
+    alignItems: "center",
+    justifyContent: "center",
+    width: "100%",
+  },
+  loadingText: { marginTop: 10, color: "#333", fontWeight: "500" },
 });

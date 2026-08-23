@@ -35,7 +35,7 @@ export default function ProfileScreen({ navigation }) {
 
     try {
       // ⚠️ CAMBIA 'TU_IP_AQUI' POR TU IP REAL (ej. 192.168.1.15)
-      const response = await fetch('http://192.168.100.5:3000/api/generate-diet', {
+      const response = await fetch('http://10.215.215.16:3000/api/generate-diet', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -1,5 +1,10 @@
-// Asegúrate de poner tu NUEVA API Key aquí
-const API_KEY = "AIzaSyBEU121tn8MFSX01zyPOOCiUx7CUDPJl-8"; 
+require('dotenv').config();
+
+const API_KEY = process.env.GEMINI_API_KEY;
+if (!API_KEY) {
+  console.error('Falta GEMINI_API_KEY en el archivo .env');
+  process.exit(1);
+}
 
 async function descubrirModelos() {
   console.log("Preguntándole a Google qué modelos tienes disponibles...");

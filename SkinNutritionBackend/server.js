@@ -1,9 +1,10 @@
+require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
@@ -11,14 +12,15 @@ app.use(express.json({ limit: '50mb' }));
 // ==========================================
 // 1. Configuración de Gemini Dual-Model
 // ==========================================
-// Asegúrate de usar tu API Key real
+if (!process.env.GEMINI_API_KEY) {
+  console.error('Falta GEMINI_API_KEY en el archivo .env');
+  process.exit(1);
+}
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
-// Instancia 1: Para visión (calorías de comida y análisis de piel)
-const flashModel = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
-
-// Instancia 2: Para texto (generación de dieta basada en perfil)
-const proModel = genAI.getGenerativeModel({ model: "gemini-pro" });
+// Modelos actualizados y verificados en tu cuenta:
+const flashModel = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+const proModel = genAI.getGenerativeModel({ model: "gemini-2.5-pro" });
 
 app.get('/', (req, res) => {
   res.send('Servidor AI de GlowHealth funcionando 🚀');
@@ -31,34 +33,31 @@ app.get('/', (req, res) => {
 // --- RUTA PARA CALORÍAS DE COMIDA (Gemini Flash) ---
 app.post('/api/analyze/meal', async (req, res) => {
   try {
-    const { imageBase64 } = req.body;
+    const { imageBase64, mimeType } = req.body;
     if (!imageBase64) return res.status(400).json({ error: 'No se envió ninguna imagen' });
 
-    console.log('🍎 Estimando calorías con Gemini Flash...');
+    console.log('🍎 Estimando calorías con Gemini 2.5 Flash...');
 
-    // Limpiamos el prefijo si existe
     const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, "");
 
-    // Prompt ajustado para tu nueva UI de confirmación
     const prompt = "Analiza esta imagen de comida. Estima las calorías totales visibles en kcal como un número entero. Sé conciso. Ejemplo de respuesta: '450'";
 
     const imagePart = {
       inlineData: {
         data: cleanBase64,
-        mimeType: "image/jpeg"
+        mimeType: mimeType || "image/jpeg"
       }
     };
 
-    const result = await model.generateContent([prompt, imagePart]);
+    const result = await flashModel.generateContent([prompt, imagePart]);
     const responseText = result.response.text();
 
-    // Intentamos extraer el número. Si la IA responde texto, limpiamos.
     const caloriesEst = parseInt(responseText.replace(/\D/g, ''));
 
     if (isNaN(caloriesEst)) {
       res.json({ success: true, result: "No se pudieron estimar las calorías." });
     } else {
-      res.json({ success: true, result: `${caloriesEst}` }); // Enviamos solo el número
+      res.json({ success: true, result: `${caloriesEst}` });
     }
 
   } catch (error) {
@@ -70,24 +69,24 @@ app.post('/api/analyze/meal', async (req, res) => {
 // --- RUTA PARA PIEL (Gemini Flash) ---
 app.post('/api/analyze/skin', async (req, res) => {
   try {
-    const { imageBase64 } = req.body;
+    // CORREGIDO: Extraemos correctamente ambas variables del cuerpo de la petición
+    const { imageBase64, mimeType } = req.body;
     if (!imageBase64) return res.status(400).json({ error: 'No se envió ninguna imagen' });
 
-    console.log('✨ Analizando piel con Gemini Flash...');
+    console.log('✨ Analizando piel con Gemini 2.5 Flash...');
 
-    // Limpiamos el prefijo si existe
     const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, "");
 
-    const prompt = "Eres un dermatólogo amable. Analiza esta imagen facial. Identifica brillo, sequedad, enrojecimiento o acné visibles. Da 2 consejos básicos y advierte que esto no reemplaza una consulta médica. Usa viñetas y emojis.";
+    const prompt = "Eres un dermatologo amable. Analiza esta imagen facial. Identifica brillo, sequedad, enrojecimiento o acné visibles. Da 2 consejos básicos y advierte que esto no reemplaza una consulta médica. Usa viñetas y emojis.";
 
     const imagePart = {
       inlineData: {
         data: cleanBase64,
-        mimeType: "image/jpeg"
+        mimeType: mimeType || "image/jpeg"
       }
     };
 
-    const result = await model.generateContent([prompt, imagePart]);
+    const result = await flashModel.generateContent([prompt, imagePart]);
     const responseText = result.response.text();
 
     res.json({ success: true, result: responseText });
@@ -104,38 +103,36 @@ app.post('/api/analyze/skin', async (req, res) => {
 // --- RUTA PARA GENERAR DIETA (Gemini Pro) ---
 app.post('/api/generate-diet', async (req, res) => {
   try {
-    // Recibiremos todo el perfil del usuario de la mobile (image_3.png)
     const { profile } = req.body; 
-    
     if (!profile) return res.status(400).json({ error: 'Perfil de salud no recibido' });
 
-    console.log('🧬 Generando plan con Gemini Pro...');
+    console.log('🧬 Generando plan con Gemini 2.5 Pro...');
 
-    // Construimos el prompt usando los datos del perfil
     const prompt = `Eres un nutricionista experto y dermatólogo amable. Genera un plan diario personalizado para hoy basado en este perfil:
-      - Físico: ${profile.age} años, ${profile.weight} kg, ${profile.height} cm, nivel de actividad ${profile.activity}.
+      - Físico: ${profile.age} years, ${profile.weight} kg, ${profile.height} cm, nivel de actividad ${profile.activity}.
       - Piel: Tratamientos actuales: ${profile.treatments}, Objetivos: ${profile.skinGoals.join(', ')}.
       - Despensa: Alimentos disponibles: ${profile.pantry.join(', ')}.
 
       Genera un plan con:
-      1. Desayuno (un plato que use la despensa, p.ej. "Avena con manzana 🍎").
-      2. Almuerzo (p.ej. "Arroz con pollo y ensalada 🥗").
-      3. Merienda (p.ej. "Batido de arándanos").
-      4. Cena (p.ej. "Pollo a la plancha con espárragos").
-      5. Meta de hidratación sugerida (p.ej. "2.5 L").
+      1. Desayuno
+      2. Almuerzo
+      3. Merienda
+      4. Cena
+      5. Meta de hidratación sugerida
 
-      Responde en formato JSON amigable para la móvil. Ejemplo: {"success": true, "desayuno": "Avena...", "almuerzo": "Arroz...", "metaHidratacion": "2.5 L"}`;
+      Responde estrictamente en formato JSON válido. Ejemplo: {"success": true, "desayuno": "Avena...", "almuerzo": "Arroz...", "metaHidratacion": "2.5 L"}`;
 
     const result = await proModel.generateContent(prompt);
-    const responseText = result.response.text();
+    let responseText = result.response.text();
     
-    // Intentamos parsear la respuesta como JSON
+    responseText = responseText.replace(/```json|```/g, "").trim();
+
     try {
       const planData = JSON.parse(responseText);
       res.json(planData);
     } catch (parseError) {
       console.error("Error al parsear el JSON de Gemini Pro:", parseError);
-      res.status(500).json({ success: false, error: "La IA no generó un formato compatible." });
+      res.status(500).json({ success: false, error: "La IA no generó un formato compatible.", raw: responseText });
     }
 
   } catch (error) {
@@ -145,5 +142,5 @@ app.post('/api/generate-diet', async (req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Servidor Backend de GlowHealth corriendo en http://192.168.100.5:${PORT}`);
+  console.log(`Servidor Backend de GlowHealth corriendo en http://localhost:${PORT}`);
 });

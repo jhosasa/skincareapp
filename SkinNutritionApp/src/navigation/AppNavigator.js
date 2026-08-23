@@ -16,23 +16,22 @@ export default function AppNavigator() {
     <NavigationContainer>
       <Tab.Navigator
         screenOptions={({ route }) => ({
-          headerShown: false, // Ocultamos el header feo por defecto para usar los tuyos personalizados
-          tabBarShowLabel: false, // Oculta los textos de abajo para que quede limpio como tu diseño
+          headerShown: false, 
+          tabBarShowLabel: false, 
           tabBarStyle: styles.tabBar,
+          tabBarIconStyle: styles.tabBarIconContainer, // Asegura espacio para el óvalo
           tabBarIcon: ({ focused }) => {
             let iconName;
 
-            // Asignamos los iconos exactos de tu nueva interfaz
             if (route.name === 'Perfil') {
               iconName = 'person-outline';
             } else if (route.name === 'Historial') {
-              iconName = 'access-time'; // El reloj del centro
+              iconName = 'access-time'; 
             } else if (route.name === 'Comida') {
-              iconName = 'crop-free'; // El recuadro de escáner de la derecha
+              iconName = 'crop-free'; 
             }
 
             return (
-              // Este View crea el óvalo verde contenedor cuando la pestaña está activa
               <View style={[styles.iconWrapper, focused && styles.iconWrapperActive]}>
                 <MaterialIcons 
                   name={iconName} 
@@ -44,22 +43,15 @@ export default function AppNavigator() {
           },
         })}
       >
-        {/* PESTAÑA 1: PERFIL */}
         <Tab.Screen name="Perfil" component={ProfileScreen} />
-        
-        {/* PESTAÑA 2: PLAN / HISTORIAL */}
         <Tab.Screen name="Historial" component={HistoryScreen} />
-        
-        {/* PESTAÑA 3: CÁMARA DE COMIDA (ESCÁNER) */}
         <Tab.Screen name="Comida" component={FoodCameraScreen} />
 
-        {/* PESTAÑA OCULTA: CÁMARA DE PIEL */}
-        {/* Se registra para poder usar navigation.navigate('Piel'), pero no aparece en la barra */}
         <Tab.Screen 
           name="Piel" 
           component={SkinCameraScreen} 
           options={{
-            tabBarButton: () => null, // Esto la borra visualmente de la barra inferior
+            tabBarButton: () => null, 
           }}
         />
       </Tab.Navigator>
@@ -70,28 +62,30 @@ export default function AppNavigator() {
 const styles = StyleSheet.create({
   tabBar: {
     backgroundColor: '#FFF',
-    height: 70,
+    height: 75,
     borderTopWidth: 1,
     borderTopColor: '#F0F0F0',
-    paddingBottom: 12,
-    paddingTop: 10,
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    elevation: 5, // Sombra para Android
-    shadowColor: '#000', // Sombra para iOS
+    elevation: 5, 
+    shadowColor: '#000', 
     shadowOpacity: 0.06,
     shadowRadius: 10,
+    justifyContent: 'center', // Centra verticalmente los elementos internos
+  },
+  tabBarIconContainer: {
+    top: 5, // Baja ligeramente el contenedor del ícono para que quede centrado en la barra
   },
   iconWrapper: {
-    paddingVertical: 6,
-    paddingHorizontal: 18,
-    borderRadius: 20,
+    width: 55,           // Ancho fijo para formar la píldora perfecta
+    height: 35,          // Alto fijo que no rompe el contenedor de React Navigation
+    borderRadius: 18,    // La mitad del alto aproximado para mantenerlo ovalado
     alignItems: 'center',
     justifyContent: 'center',
   },
   iconWrapperActive: {
-    backgroundColor: '#006400', // El color verde oscuro oficial de tu diseño GlowHealth
+    backgroundColor: '#006400', // Verde oscuro de GlowHealth
   },
 });
